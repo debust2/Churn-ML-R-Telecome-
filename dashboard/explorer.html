@@ -1,0 +1,55 @@
+<section class="explorer" aria-labelledby="predict-title">
+<style>
+.explorer{border-top:4px solid #168273}.explorer h2{margin:0}.controls{display:flex;gap:14px;flex-wrap:wrap;margin:20px 0}.controls label{display:grid;gap:5px;font-weight:600}.controls select{font:inherit;border:1px solid #aebfba;border-radius:6px;padding:8px 26px 8px 10px;background:white;color:#163f40}.prediction-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.score-card{background:#e8f4ef;border-radius:10px;padding:18px}.score-card h3{margin:0}.score-card output{display:block;color:#07695e;font-size:40px;font-weight:700}.candidate{display:flex;justify-content:space-between;width:100%;margin:4px 0;border:1px solid #d5e0dc;border-radius:5px;padding:7px 12px;background:white;color:#143d3d;cursor:pointer;font:inherit}.candidate[aria-pressed=true]{border-color:#177767;background:#e8f4ef}.score-card dl{display:grid;grid-template-columns:1fr auto;gap:4px}.score-card dd{font-weight:bold}.score-card details{margin-top:12px}@media(max-width:680px){.prediction-grid{grid-template-columns:1fr}}
+</style>
+<h2 id="predict-title">Прогноз по абоненту</h2><p>Выберите неделю и горизонт. Для каждого активного договора модель рассчитала риск отключения после выбранной даты.</p>
+<div class="controls"><label>Дата прогноза<select id="snapshot"></select></label><label>Горизонт<select id="horizon"><option value="1">30 дней</option><option value="2">60 дней</option><option value="3">90 дней</option></select></label><label>Договор<select id="subscriber"></select></label></div>
+<div class="prediction-grid"><div><h3>Пять самых высоких рисков</h3><div id="ranking"></div><small>Рейтинг всех оценённых договоров до применения правил повторного контакта.</small></div>
+<div class="score-card" aria-live="polite"><h3 id="client-title"></h3><output id="risk"></output><span id="risk-caption"></span><dl id="signals"></dl><details id="outcome"><summary>Сверить с фактом</summary><p id="actual"></p></details></div></div></section>
+<script type="application/json" id="prediction-data">{{PREDICTIONS}}</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("prediction-data").textContent);
+  const el = id => document.getElementById(id);
+  const date = el("snapshot"), horizon = el("horizon"), client = el("subscriber");
+  const percent = value => (value * 100).toLocaleString("ru-RU", {minimumFractionDigits:1, maximumFractionDigits:1}) + " %";
+  let rows = [];
+  for (const day of Object.keys(data)) date.add(new Option(day, day));
+  horizon.value = String([0,30,60,90].indexOf({{INITIAL_HORIZON}}));
+  function display() {
+    const row = rows.find(item => item[0] === client.value);
+    const index = Number(horizon.value), days = index * 30;
+    el("client-title").textContent = "Договор № " + row[0];
+    el("risk").textContent = percent(row[index]);
+    el("risk-caption").textContent = "Оценка вероятности ухода в следующие " + days + " дней";
+    el("signals").replaceChildren();
+    const numbers = [row[4],row[5],row[6],row[7] == null ? null : row[7] ? "Да" : "Нет"];
+    ["Трафик за неделю, ГБ","Обращения за неделю","Минуты сбоев","Просрочка"].forEach((label, i) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = label; dd.textContent = numbers[i] ?? "Нет данных"; el("signals").append(dt,dd);
+    });
+    el("outcome").open = false;
+    el("actual").textContent = row[8] == null ? "Договор оставался активным все 90 дней наблюдения." :
+      "Договор расторгнут через " + row[8] + " дн. " + (row[8] <= days ? "Уход попал в выбранный горизонт." : "Уход произошёл позже выбранного горизонта.");
+    for (const button of el("ranking").children) button.setAttribute("aria-pressed", String(button.value === client.value));
+  }
+  function populate() {
+    const previous = client.value, col = Number(horizon.value);
+    rows = [...data[date.value]].sort((a,b) => b[col]-a[col]);
+    const options = document.createDocumentFragment();
+    for (const row of rows) options.append(new Option("№ " + row[0], row[0]));
+    client.replaceChildren(options);
+    if (rows.some(row => row[0] === previous)) client.value = previous;
+    el("ranking").replaceChildren();
+    for (const row of rows.slice(0,5)) {
+      const button = document.createElement("button"), number = document.createElement("b");
+      button.className = "candidate"; button.value = row[0]; button.textContent = "№ " + row[0];
+      number.textContent = percent(row[col]); button.append(number);
+      button.onclick = () => { client.value = row[0]; display(); };
+      el("ranking").append(button);
+    }
+    display();
+  }
+  date.onchange = populate; horizon.onchange = populate; client.onchange = display; populate();
+})();
+</script>

@@ -1,0 +1,16 @@
+*
+!docker/
+!docker/**
+!loader/
+!loader/**
+!cleaning/
+!cleaning/**
+!ml/
+!ml/**
+!analytics/
+!analytics/**
+!dashboard/
+!dashboard/**
+!pipeline/
+!pipeline/**
+**/__pycache__/

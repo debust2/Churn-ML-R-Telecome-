@@ -1,0 +1,44 @@
+services:
+  minio:
+    image: pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: server /data --console-address ":9001"
+    environment: &credentials
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-churn-demo}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-demo-password}
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - objects:/data
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      - minio
+    environment:
+      <<: *credentials
+      S3_ENDPOINT: http://minio:9000
+      INPUT_DIR: /input
+      WAREHOUSE_DIR: /warehouse
+      OUTPUT_DIR: /results
+      DATASET_LABEL: ${DATASET_LABEL:-Синтетические данные}
+      OBSERVED_THROUGH: ${OBSERVED_THROUGH:-2026-04-05}
+      WEEKLY_CONTACTS: ${WEEKLY_CONTACTS:-25}
+      MIN_LEAD_DAYS: ${MIN_LEAD_DAYS:-31}
+    volumes:
+      - ${SOURCE_DIR:-./data/demo}:/input:ro
+      - ./data/bronze:/warehouse/bronze
+      - ./data/silver:/warehouse/silver
+      - ./results:/results
+  dashboard:
+    image: nginx:alpine
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./results/site:/usr/share/nginx/html:ro
+volumes:
+  objects:
+
